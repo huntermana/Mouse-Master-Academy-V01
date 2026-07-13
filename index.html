@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mouse Master Academy</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            user-select: none; 
+            -webkit-user-select: none;
+            overflow: hidden; 
+            background-color: #0f172a; 
+            font-family: 'Inter', sans-serif;
+        }
+        
+        #game-area { 
+            cursor: crosshair; 
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 1) 100%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 50px 50px, 50px 50px;
+        }
+
+        .target-item { 
+            transition: transform 0.05s; 
+            filter: drop-shadow(0 0 15px rgba(255,255,255,0.4));
+        }
+        .target-item:active { transform: scale(0.7); }
+        
+        .glow-btn {
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .glow-btn:hover {
+            box-shadow: 0 0 25px rgba(99, 102, 241, 0.6);
+            transform: translateY(-2px) scale(1.02);
+        }
+        .glow-btn:active { transform: translateY(1px) scale(0.98); }
+
+        .ring-target {
+            border: 4px dashed #4ade80;
+            border-radius: 50%;
+            position: absolute;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 30px rgba(74, 222, 128, 0.15);
+            background-color: rgba(74, 222, 128, 0.05); /* พื้นหลังจางๆ ให้รู้ว่ากดได้ */
+            cursor: pointer;
+        }
+        
+        .balloon {
+            border-radius: 50%;
+            position: absolute;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none; /* ให้คลิกทะลุไปโดน ring-target */
+            box-shadow: inset -10px -10px 20px rgba(0,0,0,0.4), 0 0 20px rgba(239, 68, 68, 0.6);
+            transition: background-color 0.2s;
+        }
+
+        /* UFO & Aliens */
+        .ufo-target { transition: transform 0.2s; }
+        .alien-normal { filter: drop-shadow(0 0 10px rgba(34, 197, 94, 0.5)); }
+        .alien-child { 
+            filter: drop-shadow(0 0 15px rgba(250, 204, 21, 0.8)); 
+            animation: pulse-yellow 1s infinite alternate;
+        }
+        .alien-heavy { 
+            filter: drop-shadow(0 0 15px rgba(120, 53, 15, 0.8)) sepia(0.8) hue-rotate(-30deg) saturate(2) brightness(0.8);
+            transform-origin: center;
+        }
+        
+        @keyframes pulse-yellow {
+            from { filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.5)); transform: scale(1); }
+            to { filter: drop-shadow(0 0 25px rgba(250, 204, 21, 1)); transform: scale(1.1); }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; rounded-xl }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="text-slate-100 h-screen flex flex-col" oncontextmenu="return false;" ondragstart="return false;" ondrop="return false;">
+
+    <header class="bg-slate-900/90 backdrop-blur-md p-3 shadow-lg flex justify-between items-center z-40 border-b border-slate-700 relative">
+        <div class="text-xl md:text-2xl font-black italic tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400 flex items-center gap-2 cursor-pointer" onclick="showMenu()">
+            <span>🖱️</span> MOUSE MASTER
+        </div>
+        
+        <div id="hud" class="hidden flex gap-4 md:gap-10 text-sm md:text-lg font-bold bg-slate-800 px-6 py-2 rounded-full border border-slate-600 shadow-[0_0_15px_rgba(0,0,0,0.5)]">
+            <div class="flex items-center gap-1 text-slate-300">
+                👤 <span id="hud-name" class="max-w-[80px] truncate">Player</span>
+            </div>
+            <div class="flex items-center gap-1 text-purple-400">
+                <span id="hud-diff">Normal</span>
+            </div>
+            <div id="hud-lives-container" class="hidden flex items-center gap-1 text-red-400">
+                ❤️ <span id="lives-display">3</span>
+            </div>
+            <div class="flex items-center gap-1 text-yellow-400">
+                ⏱️ <span id="time-display">30</span>s
+            </div>
+            <div class="flex items-center gap-1 text-green-400">
+                ⭐ <span id="score-display">0</span>
+            </div>
+            <div class="flex items-center gap-1 text-blue-400">
+                🎯 <span id="accuracy-display">100</span>%
+            </div>
+        </div>
+        
+        <div class="hidden md:block">
+            <button onclick="showLeaderboard()" class="text-sm bg-slate-700 hover:bg-slate-600 px-4 py-1.5 rounded-full font-semibold transition">🏆 ลีดเดอร์บอร์ด</button>
+        </div>
+        <div id="pause-btn-container" class="hidden ml-2 md:ml-4">
+            <button onclick="togglePause()" class="text-sm bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 rounded-full font-bold transition flex items-center gap-1 shadow-[0_0_10px_rgba(79,70,229,0.5)]">
+                ⏸️ หยุด
+            </button>
+        </div>
+    </header>
+
+    <main id="game-area" class="flex-grow relative overflow-hidden flex items-center justify-center">
+        
+        <!-- Main Menu -->
+        <div id="main-menu" class="text-center bg-slate-800/95 backdrop-blur-md p-8 md:p-12 rounded-3xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border border-slate-600 z-30 max-w-3xl w-full mx-4 transition-all duration-300">
+            <h1 class="text-4xl md:text-6xl font-black mb-4 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400 drop-shadow-sm">สถาบันฝึกเมาส์</h1>
+            
+            <div class="mb-8 max-w-sm mx-auto">
+                <label class="block text-slate-300 text-sm font-bold mb-2 text-left" for="player-name-input">ชื่อผู้เล่น (Player Name)</label>
+                <input type="text" id="player-name-input" placeholder="พิมพ์ชื่อของคุณที่นี่..." class="w-full bg-slate-900 border-2 border-slate-600 rounded-xl py-3 px-4 text-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/50 transition font-bold text-center text-lg" maxlength="15">
+                <p id="name-error" class="text-red-400 text-sm mt-2 hidden font-medium">⚠️ กรุณาใส่ชื่อผู้เล่นก่อนเริ่มเกม!</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <button onclick="selectMode('aim')" class="glow-btn bg-gradient-to-r from-blue-700 to-indigo-700 text-white py-4 px-4 rounded-xl flex items-center gap-4 text-left">
+                    <span class="text-4xl">🎯</span>
+                    <div>
+                        <div class="font-bold text-lg">Sniper (คลิกซ้าย)</div>
+                        <div class="text-xs text-blue-200">ฝึกความไว จิ้มเป้าให้แม่น</div>
+                    </div>
+                </button>
+                
+                <button onclick="selectMode('defuse')" class="glow-btn bg-gradient-to-r from-rose-700 to-orange-700 text-white py-4 px-4 rounded-xl flex items-center gap-4 text-left">
+                    <span class="text-4xl">💣</span>
+                    <div>
+                        <div class="font-bold text-lg">Defuser (ซ้าย/ขวา)</div>
+                        <div class="text-xs text-rose-200">ระเบิดคลิกขวา กล่องคลิกซ้าย</div>
+                    </div>
+                </button>
+                
+                <button onclick="selectMode('drag')" class="glow-btn bg-gradient-to-r from-emerald-700 to-teal-700 text-white py-4 px-4 rounded-xl flex items-center gap-4 text-left">
+                    <span class="text-4xl">🛸</span>
+                    <div>
+                        <div class="font-bold text-lg">UFO Catcher (ลาก)</div>
+                        <div class="text-xs text-emerald-200">จับเอเลี่ยนโยนใส่ยานอวกาศ</div>
+                    </div>
+                </button>
+                
+                <button onclick="selectMode('hold')" class="glow-btn bg-gradient-to-r from-fuchsia-700 to-purple-700 text-white py-4 px-4 rounded-xl flex items-center gap-4 text-left">
+                    <span class="text-4xl">🎈</span>
+                    <div>
+                        <div class="font-bold text-lg">Balloon Pump (ค้าง)</div>
+                        <div class="text-xs text-fuchsia-200">สูบลมให้พอดีเส้นประเป้าหมาย</div>
+                    </div>
+                </button>
+            </div>
+            
+            <button onclick="showLeaderboard()" class="mt-8 md:hidden text-sm bg-slate-700 hover:bg-slate-600 px-6 py-2 rounded-full font-semibold transition w-full">🏆 ดูตารางคะแนนลีดเดอร์บอร์ด</button>
+        </div>
+
+        <div id="diff-screen" class="hidden text-center bg-slate-800/95 backdrop-blur-md p-10 rounded-3xl shadow-[0_0_40px_rgba(0,0,0,0.6)] border border-slate-600 z-30 max-w-lg w-full mx-4">
+            <button onclick="showMenu()" class="absolute top-4 left-4 text-slate-400 hover:text-white transition">◀ กลับ</button>
+            <h2 class="text-3xl font-black mb-2 text-white">เลือกระดับความยาก</h2>
+            <p id="selected-mode-text" class="text-indigo-400 mb-8 font-medium">โหมด: </p>
+            
+            <div class="flex flex-col gap-4">
+                <button onclick="startGame('easy')" class="glow-btn bg-slate-700 hover:bg-green-600 border border-green-500/30 text-white py-4 rounded-xl text-xl font-bold transition">
+                    🟢 มือใหม่ (Easy)
+                </button>
+                <button onclick="startGame('medium')" class="glow-btn bg-slate-700 hover:bg-yellow-600 border border-yellow-500/30 text-white py-4 rounded-xl text-xl font-bold transition">
+                    🟡 ผู้ใช้ทั่วไป (Normal)
+                </button>
+                <button onclick="startGame('hard')" class="glow-btn bg-slate-700 hover:bg-red-600 border border-red-500/30 text-white py-4 rounded-xl text-xl font-bold transition">
+                    🔴 มือโปร (Hard)
+                </button>
+            </div>
+        </div>
+
+        <div id="leaderboard-screen" class="hidden bg-slate-800/95 backdrop-blur-md p-6 md:p-8 rounded-3xl shadow-[0_0_50px_rgba(0,0,0,0.8)] border border-slate-600 z-50 w-full max-w-4xl mx-4 max-h-[85vh] flex flex-col">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500">🏆 หอเกียรติยศ (Leaderboard)</h2>
+                <button onclick="closeLeaderboard()" class="text-slate-400 hover:text-white bg-slate-700 rounded-full w-10 h-10 flex items-center justify-center font-bold transition">X</button>
+            </div>
+            
+            <!-- Tabs -->
+            <div class="flex flex-wrap gap-2 mb-6 bg-slate-900 p-2 rounded-xl">
+                <button onclick="renderLeaderboardTab('aim')" id="tab-aim" class="lb-tab flex-1 py-2 rounded-lg font-bold bg-indigo-600 text-white transition">🎯 Sniper</button>
+                <button onclick="renderLeaderboardTab('defuse')" id="tab-defuse" class="lb-tab flex-1 py-2 rounded-lg font-bold text-slate-400 hover:bg-slate-700 transition">💣 Defuser</button>
+                <button onclick="renderLeaderboardTab('drag')" id="tab-drag" class="lb-tab flex-1 py-2 rounded-lg font-bold text-slate-400 hover:bg-slate-700 transition">🛸 UFO</button>
+                <button onclick="renderLeaderboardTab('hold')" id="tab-hold" class="lb-tab flex-1 py-2 rounded-lg font-bold text-slate-400 hover:bg-slate-700 transition">🎈 Balloon</button>
+            </div>
+            
+            <!-- Table -->
+            <div class="overflow-y-auto flex-grow rounded-xl border border-slate-700 bg-slate-900/50">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-700 text-slate-200 sticky top-0 shadow-md">
+                        <tr>
+                            <th class="p-4 w-16 text-center">อันดับ</th>
+                            <th class="p-4">ชื่อผู้เล่น</th>
+                            <th class="p-4 text-center">ความยาก</th>
+                            <th class="p-4 text-right">คะแนน</th>
+                            <th class="p-4 text-right">ความแม่นยำ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboard-body" class="divide-y divide-slate-800/50">
+                        <!-- Data will be injected here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="game-over" class="hidden text-center bg-slate-800/95 backdrop-blur-md p-10 rounded-3xl shadow-[0_0_60px_rgba(0,0,0,0.9)] border border-slate-500 z-30 transform scale-100 max-w-md w-full mx-4">
+            <h2 class="text-5xl font-black mb-2 text-transparent bg-clip-text bg-gradient-to-r from-red-400 to-yellow-400 uppercase">หมดเวลา!</h2>
+            <p id="final-msg" class="text-slate-300 mb-6 font-medium">สุดยอดมาก <span id="final-name" class="text-white font-bold"></span></p>
+            
+            <div class="bg-slate-900 rounded-2xl p-6 mb-8 border border-slate-700 shadow-inner relative overflow-hidden">
+                <div class="absolute -right-4 -top-4 text-6xl opacity-10">🏆</div>
+                <div class="text-3xl mb-4 flex justify-between items-center gap-8 border-b border-slate-700/50 pb-4 relative z-10">
+                    <span class="text-slate-400 text-lg">คะแนนรวม</span> 
+                    <span id="final-score" class="text-green-400 font-black text-5xl">0</span>
+                </div>
+                <div class="text-3xl flex justify-between items-center gap-8 pt-2 relative z-10">
+                    <span class="text-slate-400 text-lg">ความแม่นยำ</span> 
+                    <span class="text-blue-400 font-black text-4xl"><span id="final-accuracy">0</span>%</span>
+                </div>
+            </div>
+            
+            <div class="flex gap-4">
+                <button onclick="startGame(currentDifficulty)" class="glow-btn bg-indigo-600 text-white py-3 px-4 rounded-xl text-lg font-bold flex-1">
+                    🔄 เล่นอีกครั้ง
+                </button>
+                <button onclick="showMenu()" class="glow-btn bg-slate-600 text-white py-3 px-4 rounded-xl text-lg font-bold flex-1">
+                    🏠 เมนูหลัก
+                </button>
+            </div>
+        </div>
+
+        <!-- Pause Screen -->
+        <div id="pause-screen" class="hidden absolute inset-0 bg-black/70 backdrop-blur-sm z-[100] flex flex-col items-center justify-center text-center">
+            <h2 class="text-6xl font-black text-white mb-10 drop-shadow-[0_0_15px_rgba(255,255,255,0.5)]">หยุดพักชั่วคราว</h2>
+            <div class="flex flex-col gap-4 w-full max-w-sm px-4">
+                <button onclick="startResumeCountdown()" class="glow-btn bg-green-600 hover:bg-green-500 text-white py-4 rounded-2xl text-2xl font-bold transition w-full">
+                    ▶️ เล่นต่อ
+                </button>
+                <button onclick="showQuitConfirm()" class="glow-btn bg-red-600 hover:bg-red-500 text-white py-4 rounded-2xl text-2xl font-bold transition w-full">
+                    ⏹️ ออกเกม
+                </button>
+            </div>
+        </div>
+
+        <!-- Quit Confirm Screen -->
+        <div id="quit-confirm-screen" class="hidden absolute inset-0 bg-black/90 backdrop-blur-md z-[110] flex flex-col items-center justify-center text-center px-4">
+            <div class="bg-slate-800 p-8 rounded-3xl border border-slate-600 shadow-[0_0_30px_rgba(220,38,38,0.4)] max-w-md w-full">
+                <h2 class="text-3xl font-black text-red-400 mb-4">แน่ใจนะว่าจะออกเกม?</h2>
+                <p class="text-lg text-slate-300 mb-8 font-medium">หากออกระหว่างเกม <br>จะไม่มีการบันทึกคะแนนใดๆ ทั้งสิ้น!</p>
+                <div class="flex gap-4">
+                    <button onclick="quitGame()" class="glow-btn bg-red-600 hover:bg-red-500 text-white py-3 px-4 rounded-xl text-lg font-bold transition flex-1">
+                        ✔️ ยืนยันออก
+                    </button>
+                    <button onclick="hideQuitConfirm()" class="glow-btn bg-slate-600 hover:bg-slate-500 text-white py-3 px-4 rounded-xl text-lg font-bold transition flex-1">
+                        ❌ ยกเลิก
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Countdown Screen -->
+        <div id="countdown-screen" class="hidden absolute inset-0 bg-black/50 backdrop-blur-sm z-[105] flex items-center justify-center pointer-events-none">
+            <div id="countdown-text" class="text-[150px] font-black text-white drop-shadow-[0_0_40px_rgba(255,255,255,1)]">3</div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- Web Audio API ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            
+            switch(type) {
+                case 'hit': 
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(1600, now + 0.1);
+                    gain.gain.setValueAtTime(0.5, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                    break;
+                case 'miss': 
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                    break;
+                case 'wrong': 
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                    gain.gain.setValueAtTime(0.6, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                    break;
+                case 'timeup': 
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(880, now + 0.2);
+                    gain.gain.setValueAtTime(0.5, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 1);
+                    osc.start(now); osc.stop(now + 1);
+                    break;
+                case 'pop': 
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.exponentialRampToValueAtTime(40, now + 0.15);
+                    gain.gain.setValueAtTime(0.8, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now); osc.stop(now + 0.15);
+                    break;
+                case 'alien-escape':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(200, now + 0.3);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                    break;
+            }
+        }
+
+        let playerName = '';
+        let currentMode = '';
+        let currentDifficulty = '';
+        let score = 0, clicks = 0, hits = 0, timeLeft = 30;
+        
+        let lives = 0;
+        let isPaused = false;
+        let elapsedTime = 0;
+        let pausableTimeouts = [];
+        let pausableIntervals = [];
+
+        let aimCount = 0;
+        let aimWait = false;
+        let defuseCount = 0;
+        
+        let gameTimer, spawnTimer;
+        let animationFrameIds = []; // เก็บ ID แอนิเมชันเพื่อล้างทิ้งตอนจบ
+        
+        const gameArea = document.getElementById('game-area');
+        const mainMenu = document.getElementById('main-menu');
+        const diffScreen = document.getElementById('diff-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const hud = document.getElementById('hud');
+        const pauseBtnContainer = document.getElementById('pause-btn-container');
+        const pauseScreen = document.getElementById('pause-screen');
+        const quitConfirmScreen = document.getElementById('quit-confirm-screen');
+        const countdownScreen = document.getElementById('countdown-screen');
+        const countdownText = document.getElementById('countdown-text');
+
+        function setPausableTimeout(callback, delay) {
+            let remaining = delay;
+            let id = setInterval(() => {
+                if (!isPaused) {
+                    remaining -= 100;
+                    if (remaining <= 0) {
+                        clearInterval(id);
+                        callback();
+                    }
+                }
+            }, 100);
+            pausableTimeouts.push(id);
+            return id;
+        }
+
+        function setPausableInterval(callback, delay) {
+            let remaining = delay;
+            let id = setInterval(() => {
+                if (!isPaused) {
+                    remaining -= 100;
+                    if (remaining <= 0) {
+                        remaining = delay;
+                        callback();
+                    }
+                }
+            }, 100);
+            pausableIntervals.push(id);
+            return id;
+        }
+
+        function clearAllPausables() {
+            pausableTimeouts.forEach(id => clearInterval(id));
+            pausableIntervals.forEach(id => clearInterval(id));
+            pausableTimeouts = [];
+            pausableIntervals = [];
+        }
+
+        // การตั้งค่าความยาก
+        const diffConfig = {
+            easy: { speedMult: 1.2, sizeMult: 1.2, label: '🟢 Easy', scoreMult: 1 },
+            medium: { speedMult: 1.0, sizeMult: 1.0, label: '🟡 Normal', scoreMult: 1.5 },
+            hard: { speedMult: 0.7, sizeMult: 0.8, label: '🔴 Hard', scoreMult: 2.5 }
+        };
+
+        const modeNames = {
+            aim: '🎯 Sniper', defuse: '💣 Defuser', drag: '🛸 UFO Catcher', hold: '🎈 Balloon Pump'
+        };
+
+        // โหลดชื่อล่าสุดถ้ามี
+        window.onload = () => {
+            const savedName = localStorage.getItem('mma_playerName');
+            if (savedName) document.getElementById('player-name-input').value = savedName;
+        }
+
+        function updateHUD() {
+            document.getElementById('score-display').innerText = score;
+            document.getElementById('time-display').innerText = timeLeft;
+            let accuracy = clicks === 0 ? 100 : Math.round((hits / clicks) * 100);
+            document.getElementById('accuracy-display').innerText = accuracy;
+        }
+
+        // ตรวจจับคลิกพลาดที่พื้นหลัง (ยกเว้นโหมด Hold เพราะต้องคลิกในเป้าเท่านั้น)
+        gameArea.addEventListener('mousedown', (e) => {
+            if (isPaused) return; // ไม่นับคลิกถ้าเกมหยุดอยู่
+            if (currentMode && e.target === gameArea) {
+                if (currentMode === 'hold') {
+                    // โหมด Hold คลิกข้างนอกถือว่าพลาด
+                    clicks++;
+                    playSound('miss');
+                    updateHUD();
+                } else {
+                    clicks++;
+                    playSound('miss');
+                    updateHUD();
+                }
+            }
+        });
+
+        function clearGameArea() {
+            const elements = gameArea.querySelectorAll('.target-item, .ufo-target, .alien, .ring-target, .balloon');
+            elements.forEach(el => el.remove());
+            animationFrameIds.forEach(id => cancelAnimationFrame(id));
+            animationFrameIds = [];
+            clearAllPausables(); // เคลียร์ Timeouts และ Intervals ทั้งหมด
+            aimCount = 0;
+            aimWait = false;
+            defuseCount = 0;
+        }
+
+        function togglePause() {
+            if (timeLeft <= 0 || gameOverScreen.classList.contains('hidden') === false) return;
+            isPaused = true;
+            pauseScreen.classList.remove('hidden');
+        }
+
+        function startResumeCountdown() {
+            pauseScreen.classList.add('hidden');
+            countdownScreen.classList.remove('hidden');
+            
+            let count = 3;
+            countdownText.innerText = count;
+            countdownText.style.animation = 'none'; // รีเซ็ตแอนิเมชัน
+            void countdownText.offsetWidth; // บังคับให้เบราว์เซอร์ทาสีใหม่
+            countdownText.style.animation = 'pulse-yellow 1s infinite alternate';
+
+            const countInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownText.innerText = count;
+                    playSound('hit');
+                } else if (count === 0) {
+                    countdownText.innerText = 'เริ่ม!';
+                    playSound('pop');
+                } else {
+                    clearInterval(countInterval);
+                    countdownScreen.classList.add('hidden');
+                    isPaused = false;
+                }
+            }, 1000);
+            playSound('hit');
+        }
+
+        function showQuitConfirm() {
+            pauseScreen.classList.add('hidden');
+            quitConfirmScreen.classList.remove('hidden');
+        }
+
+        function hideQuitConfirm() {
+            quitConfirmScreen.classList.add('hidden');
+            pauseScreen.classList.remove('hidden');
+        }
+
+        function quitGame() {
+            quitConfirmScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            isPaused = false;
+            showMenu();
+        }
+
+        function handleLifeLoss() {
+            lives--;
+            document.getElementById('lives-display').innerText = lives;
+            if (lives <= 0) {
+                endGame();
+            }
+        }
+
+        function showMenu() {
+            clearGameArea();
+            currentMode = '';
+            mainMenu.classList.remove('hidden');
+            diffScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            document.getElementById('leaderboard-screen').classList.add('hidden');
+            hud.classList.add('hidden');
+            pauseBtnContainer.classList.add('hidden');
+            clearInterval(gameTimer);
+            clearInterval(spawnTimer);
+        }
+
+        function selectMode(mode) {
+            const nameInput = document.getElementById('player-name-input').value.trim();
+            if (!nameInput) {
+                document.getElementById('name-error').classList.remove('hidden');
+                document.getElementById('player-name-input').classList.add('border-red-500', 'animate-pulse');
+                setTimeout(() => document.getElementById('player-name-input').classList.remove('animate-pulse'), 500);
+                return;
+            }
+            
+            document.getElementById('name-error').classList.add('hidden');
+            document.getElementById('player-name-input').classList.remove('border-red-500');
+            
+            playerName = nameInput;
+            localStorage.setItem('mma_playerName', playerName); // บันทึกชื่อไว้ใช้รอบหน้า
+            currentMode = mode;
+            
+            document.getElementById('selected-mode-text').innerText = `โหมด: ${modeNames[mode]}`;
+            mainMenu.classList.add('hidden');
+            diffScreen.classList.remove('hidden');
+        }
+
+        function startGame(difficulty) {
+            initAudio();
+            currentDifficulty = difficulty;
+            score = 0; clicks = 0; hits = 0; timeLeft = 30; elapsedTime = 0;
+            isPaused = false;
+            aimCount = 0; aimWait = false; defuseCount = 0;
+            
+            document.getElementById('hud-name').innerText = playerName;
+            document.getElementById('hud-diff').innerText = diffConfig[difficulty].label;
+            
+            // ตั้งค่าระบบชีวิต (Lives)
+            const livesContainer = document.getElementById('hud-lives-container');
+            if (currentMode === 'defuse' || currentMode === 'aim') {
+                livesContainer.classList.remove('hidden');
+                if (currentMode === 'aim') {
+                    lives = 3; // โหมด Sniper มี 3 ชีวิตทุกระดับความยาก
+                } else {
+                    if (difficulty === 'easy') lives = 5;
+                    else if (difficulty === 'medium') lives = 3;
+                    else if (difficulty === 'hard') lives = 2;
+                }
+                document.getElementById('lives-display').innerText = lives;
+            } else {
+                livesContainer.classList.add('hidden');
+            }
+
+            updateHUD();
+            
+            diffScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            pauseBtnContainer.classList.remove('hidden');
+            clearGameArea();
+
+            gameTimer = setInterval(() => {
+                if (!isPaused) {
+                    timeLeft--;
+                    elapsedTime++;
+                    updateHUD();
+                    
+                    // ระบบเสกเป้าคนถนนสำหรับโหมด Sniper
+                    if (currentMode === 'aim') {
+                        let shouldSpawnCivilian = false;
+                        if (currentDifficulty === 'easy' && elapsedTime >= 30 && (elapsedTime - 30) % 15 === 0) {
+                            shouldSpawnCivilian = true;
+                        } else if (currentDifficulty === 'medium' && elapsedTime >= 15 && (elapsedTime - 15) % 10 === 0) {
+                            shouldSpawnCivilian = true;
+                        } else if (currentDifficulty === 'hard' && elapsedTime >= 5 && (elapsedTime - 5) % 10 === 0) {
+                            shouldSpawnCivilian = true;
+                        }
+                        
+                        if (shouldSpawnCivilian) {
+                            spawnCivilianTarget();
+                        }
+                    }
+
+                    if (timeLeft <= 0) endGame();
+                }
+            }, 1000);
+
+            // คำนวณความเร็วตามระดับความยาก
+            const conf = diffConfig[difficulty];
+            
+            if (currentMode === 'aim') {
+                let spawnRate = difficulty === 'easy' ? 2000 : (difficulty === 'medium' ? 600 : 400);
+                setPausableInterval(spawnAimTarget, spawnRate);
+                spawnAimTarget();
+            } else if (currentMode === 'defuse') {
+                let spawnRate = difficulty === 'easy' ? 1000 : (difficulty === 'medium' ? 600 : 400);
+                setPausableInterval(spawnDefuseTarget, spawnRate);
+                spawnDefuseTarget();
+            } else if (currentMode === 'drag') {
+                setupDragMode();
+            } else if (currentMode === 'hold') {
+                setupHoldMode();
+            }
+        }
+
+        function endGame() {
+            clearInterval(gameTimer);
+            clearGameArea(); // เคลียร์ pausable intervals ในตัวแล้ว
+            playSound('timeup');
+            
+            let accuracy = clicks === 0 ? 0 : Math.round((hits / clicks) * 100);
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-accuracy').innerText = accuracy;
+            document.getElementById('final-name').innerText = playerName;
+            
+            gameOverScreen.classList.remove('hidden');
+            pauseBtnContainer.classList.add('hidden');
+            
+            // บันทึกคะแนน
+            saveScore(currentMode, currentDifficulty, score, accuracy);
+        }
+
+        function getRandomPosition(elementSize) {
+            const maxX = gameArea.clientWidth - elementSize;
+            const maxY = gameArea.clientHeight - elementSize;
+            const x = Math.max(0, Math.floor(Math.random() * maxX));
+            const y = Math.max(0, Math.floor(Math.random() * maxY));
+            return { x, y };
+        }
+
+        function addScore(basePoint) {
+            score += Math.floor(basePoint * diffConfig[currentDifficulty].scoreMult);
+        }
+
+        function removeAimTarget(el) {
+            if (el.parentElement) {
+                el.remove();
+                aimCount = Math.max(0, aimCount - 1);
+                // ถ้ารอเคลียร์เป้าอยู่ และเคลียร์หมดแล้ว ให้เริ่มเกิดใหม่
+                if (aimWait && aimCount === 0) {
+                    aimWait = false;
+                }
+            }
+        }
+
+        function spawnAimTarget() {
+            // ตรรกะโหมด Easy: ห้ามเกิดเกิน 3 เป้า และถึล 3 แล้วต้องรอเคลียร์ให้หมด
+            if (currentDifficulty === 'easy') {
+                if (aimWait) return;
+                if (aimCount >= 3) {
+                    aimWait = true;
+                    return;
+                }
+            }
+
+            // คำนวณขนาดและระยะเวลาที่อยู่บนจอ
+            let sizeMult = currentDifficulty === 'easy' ? 3.0 : (currentDifficulty === 'medium' ? 2.0 : 1.2);
+            let duration = currentDifficulty === 'easy' ? 5000 : (currentDifficulty === 'medium' ? 1500 : 800);
+            
+            const size = 60 * sizeMult;
+            aimCount++;
+            
+            const el = document.createElement('div');
+            el.innerHTML = '🎯';
+            el.className = 'target-item absolute cursor-pointer select-none';
+            el.style.fontSize = size + 'px';
+            el.style.lineHeight = '1';
+            
+            const pos = getRandomPosition(size);
+            el.style.left = pos.x + 'px';
+            el.style.top = pos.y + 'px';
+
+            el.addEventListener('mousedown', (e) => {
+                if(e.button !== 0 || isPaused) return;
+                e.stopPropagation();
+                clicks++; hits++; 
+                addScore(10);
+                playSound('hit');
+                updateHUD();
+                if (el.dataset.tid) clearInterval(parseInt(el.dataset.tid));
+                removeAimTarget(el);
+            });
+
+            gameArea.appendChild(el);
+            el.dataset.tid = setPausableTimeout(() => { removeAimTarget(el); }, duration);
+        }
+
+        function spawnCivilianTarget() {
+            const size = currentDifficulty === 'easy' ? 180 : (currentDifficulty === 'medium' ? 120 : 72);
+            
+            const el = document.createElement('div');
+            el.innerHTML = '🧍';
+            el.className = 'target-item absolute cursor-pointer select-none drop-shadow-[0_0_15px_rgba(239,68,68,0.6)]';
+            el.style.fontSize = size + 'px';
+            el.style.lineHeight = '1';
+            
+            const pos = getRandomPosition(size);
+            el.style.left = pos.x + 'px';
+            el.style.top = pos.y + 'px';
+
+            el.addEventListener('mousedown', (e) => {
+                if(e.button !== 0 || isPaused) return;
+                e.stopPropagation();
+                clicks++; // นับเป็นพลาด (ลดความแม่นยำ)
+                score = Math.max(0, score - 15);
+                playSound('wrong');
+                
+                const marker = document.createElement('div');
+                marker.innerHTML = '❌';
+                marker.className = 'absolute text-6xl text-red-500 font-bold pointer-events-none drop-shadow-md z-50';
+                marker.style.left = e.clientX - 30 + 'px';
+                marker.style.top = e.clientY - 30 + 'px';
+                gameArea.appendChild(marker);
+                setTimeout(() => marker.remove(), 500);
+
+                updateHUD();
+                handleLifeLoss();
+                
+                if (el.dataset.tid) clearInterval(parseInt(el.dataset.tid));
+                if (el.parentElement) el.remove();
+            });
+
+            gameArea.appendChild(el);
+            // คนจะหายไปเองใน 3 วินาที
+            el.dataset.tid = setPausableTimeout(() => { if (el.parentElement) el.remove(); }, 3000);
+        }
+
+        function removeDefuseTarget(el) {
+            if (el.parentElement) {
+                el.remove();
+                defuseCount = Math.max(0, defuseCount - 1);
+            }
+        }
+
+        function spawnDefuseTarget() {
+            // จำกัดจำนวนเป้าหมายบนจอตามความยาก
+            let maxTargets = currentDifficulty === 'easy' ? 5 : (currentDifficulty === 'medium' ? 10 : 15);
+            if (defuseCount >= maxTargets) return;
+
+            let sizeMult = currentDifficulty === 'easy' ? 3.0 : (currentDifficulty === 'medium' ? 2.0 : 1.2);
+            let duration = currentDifficulty === 'easy' ? 4000 : (currentDifficulty === 'medium' ? 2000 : 1200);
+            
+            const size = 70 * sizeMult;
+            defuseCount++;
+            
+            // ระดับยาก ระเบิดจะออกบ่อยขึ้นเพื่อหลอกผู้เล่น
+            const bombProb = currentDifficulty === 'hard' ? 0.65 : 0.5;
+            const isBomb = Math.random() < bombProb; 
+            
+            const el = document.createElement('div');
+            el.innerHTML = isBomb ? '💣' : '🎁';
+            el.className = 'target-item absolute cursor-pointer select-none';
+            el.style.fontSize = size + 'px';
+            el.style.lineHeight = '1';
+            
+            const pos = getRandomPosition(size);
+            el.style.left = pos.x + 'px';
+            el.style.top = pos.y + 'px';
+
+            el.addEventListener('mousedown', (e) => {
+                if(isPaused) return;
+                e.stopPropagation();
+                clicks++;
+                
+                if ((isBomb && e.button === 2) || (!isBomb && e.button === 0)) {
+                    hits++; addScore(15);
+                    playSound('hit');
+                } else {
+                    score = Math.max(0, score - 15); // ผิดหักเยอะ
+                    playSound('wrong');
+                    
+                    const marker = document.createElement('div');
+                    marker.innerHTML = '❌';
+                    marker.className = 'absolute text-4xl text-red-500 font-bold pointer-events-none drop-shadow-md z-50';
+                    marker.style.left = e.clientX - 20 + 'px';
+                    marker.style.top = e.clientY - 20 + 'px';
+                    gameArea.appendChild(marker);
+                    setTimeout(() => marker.remove(), 500);
+
+                    handleLifeLoss();
+                    if (lives <= 0) return;
+                }
+                updateHUD();
+                if (el.dataset.tid) clearInterval(parseInt(el.dataset.tid));
+                removeDefuseTarget(el);
+            });
+
+            gameArea.appendChild(el);
+            el.dataset.tid = setPausableTimeout(() => { removeDefuseTarget(el); }, duration);
+        }
+
+        let ufoTarget, currentAlien;
+        let isMovingUFO = false;
+        let ufoDx = 0, ufoDy = 0;
+
+        function setupDragMode() {
+            spawnUFO();
+            spawnAlien();
+        }
+
+        function spawnUFO() {
+            if (ufoTarget) ufoTarget.remove();
+            
+            // สุ่มประเภทยานตามความยาก
+            const rand = Math.random();
+            let type = 'normal';
+            let size = 120;
+            isMovingUFO = false;
+            
+            if (currentDifficulty === 'hard' && rand > 0.4) {
+                type = 'moving'; size = 90; isMovingUFO = true;
+                ufoDx = (Math.random() > 0.5 ? 2.5 : -2.5);
+                ufoDy = (Math.random() > 0.5 ? 2.5 : -2.5);
+            } else if (currentDifficulty === 'easy' && rand > 0.5) {
+                type = 'big'; size = 160;
+            }
+
+            ufoTarget = document.createElement('div');
+            ufoTarget.innerHTML = '🛸';
+            ufoTarget.className = `ufo-target absolute select-none text-center pointer-events-none drop-shadow-[0_0_25px_rgba(56,189,248,0.6)] z-10`;
+            ufoTarget.style.fontSize = size + 'px';
+            ufoTarget.style.lineHeight = '1';
+            ufoTarget.dataset.size = size;
+            
+            let pos = getRandomPosition(size);
+            ufoTarget.style.left = pos.x + 'px';
+            ufoTarget.style.top = pos.y + 'px';
+            gameArea.appendChild(ufoTarget);
+
+            if (isMovingUFO) {
+                animateUFO();
+            }
+        }
+
+        function animateUFO() {
+            let id = requestAnimationFrame(animateUFO);
+            if (!ufoTarget || !isMovingUFO || !document.body.contains(ufoTarget)) {
+                cancelAnimationFrame(id);
+                return;
+            }
+            if (isPaused) return; // ข้ามการอัปเดตตำแหน่งถ้าหยุดเกม
+            
+            let left = parseFloat(ufoTarget.style.left);
+            let top = parseFloat(ufoTarget.style.top);
+            let size = parseFloat(ufoTarget.dataset.size);
+            
+            left += ufoDx; top += ufoDy;
+            
+            // เด้งขอบจอ
+            if (left <= 0 || left + size >= gameArea.clientWidth) ufoDx *= -1;
+            if (top <= 0 || top + size >= gameArea.clientHeight) ufoDy *= -1;
+            
+            ufoTarget.style.left = left + 'px';
+            ufoTarget.style.top = top + 'px';
+            
+            animationFrameIds.push(id);
+        }
+
+        function spawnAlien() {
+            if (currentAlien) currentAlien.remove();
+            
+            // สุ่มประเภทเอเลี่ยน
+            const rand = Math.random();
+            let aType = 'normal';
+            let emoji = '👽';
+            let size = 60;
+            let cssClass = 'alien-normal';
+            
+            if (currentDifficulty === 'hard') {
+                if(rand < 0.33) { aType = 'child'; emoji = '👶'; size = 50; cssClass = 'alien-child'; }
+                else if(rand < 0.66) { aType = 'heavy'; emoji = '🧌'; size = 90; cssClass = 'alien-heavy'; }
+            } else if (currentDifficulty === 'medium') {
+                if(rand < 0.2) { aType = 'child'; emoji = '👶'; size = 50; cssClass = 'alien-child'; }
+                else if(rand < 0.4) { aType = 'heavy'; emoji = '🧌'; size = 90; cssClass = 'alien-heavy'; }
+            }
+
+            const alien = document.createElement('div');
+            alien.innerHTML = emoji;
+            alien.className = `alien absolute cursor-grab select-none active:cursor-grabbing z-20 ${cssClass}`;
+            alien.style.fontSize = size + 'px';
+            alien.style.lineHeight = '1';
+            alien.dataset.type = aType;
+            
+            let pos = getRandomPosition(size);
+            // ให้เกิดห่างยานหน่อย
+            if(ufoTarget) {
+               let uRect = ufoTarget.getBoundingClientRect();
+               while(Math.abs(pos.x - uRect.left) < 150 && Math.abs(pos.y - uRect.top) < 150) {
+                   pos = getRandomPosition(size);
+               }
+            }
+            alien.style.left = pos.x + 'px';
+            alien.style.top = pos.y + 'px';
+            currentAlien = alien;
+
+            // ตัวแปร Drag
+            let isDragging = false;
+            let startMouseX, startMouseY, startAlienX, startAlienY;
+            let childTimerId;
+
+            const popChild = () => {
+                if (isDragging || isPaused) return; // ถ้าจับอยู่หรือหยุดเกมไม่ระเบิด
+                playSound('alien-escape');
+                score = Math.max(0, score - 10);
+                clicks++; // ถือว่าพลาด
+                updateHUD();
+                
+                alien.innerHTML = '💨';
+                alien.style.filter = 'none';
+                setTimeout(() => {
+                    if(document.body.contains(alien)) {
+                        alien.remove();
+                        spawnAlien();
+                    }
+                }, 300);
+            };
+
+            // เอเลี่ยนเด็ก: ถ้าไม่รีบจับจะหนีไป
+            if (aType === 'child') {
+                childTimerId = setPausableTimeout(popChild, 2000);
+            }
+
+            alien.addEventListener('mousedown', (e) => {
+                if(e.button !== 0 || isPaused) return;
+                e.stopPropagation();
+                clicks++; 
+                isDragging = true;
+                if (childTimerId) clearInterval(childTimerId); // จับแล้วหยุดหนี
+
+                startMouseX = e.clientX;
+                startMouseY = e.clientY;
+                startAlienX = alien.offsetLeft;
+                startAlienY = alien.offsetTop;
+                
+                alien.style.zIndex = 1000;
+                alien.style.transform = 'scale(1.1)';
+            });
+
+            const onMouseMove = (e) => {
+                if (!isDragging || isPaused) return;
+                
+                let dx = e.clientX - startMouseX;
+                let dy = e.clientY - startMouseY;
+                
+                // เอเลี่ยนตัวใหญ่จะหนืด 3 เท่า
+                if (aType === 'heavy') {
+                    dx *= 0.33; dy *= 0.33;
+                }
+                
+                let newX = startAlienX + dx;
+                let newY = startAlienY + dy;
+                
+                // กันตกขอบจอ
+                newX = Math.max(0, Math.min(newX, gameArea.clientWidth - size));
+                newY = Math.max(0, Math.min(newY, gameArea.clientHeight - size));
+
+                alien.style.left = newX + 'px';
+                alien.style.top = newY + 'px';
+            };
+
+            const onMouseUp = (e) => {
+                if (!isDragging || isPaused) return;
+                isDragging = false;
+                alien.style.zIndex = '20';
+                alien.style.transform = '';
+                
+                // ชนยานไหม?
+                const aRect = alien.getBoundingClientRect();
+                const uRect = ufoTarget.getBoundingClientRect();
+                
+                const aCenter = { x: aRect.left + aRect.width/2, y: aRect.top + aRect.height/2 };
+                const uCenter = { x: uRect.left + uRect.width/2, y: uRect.top + uRect.height/2 };
+                
+                // ยานใหญ่ รับง่ายขึ้น
+                let ufoRadius = parseFloat(ufoTarget.dataset.size) / 2;
+                const distance = Math.hypot(aCenter.x - uCenter.x, aCenter.y - uCenter.y);
+                
+                if (distance < ufoRadius + 10) {
+                    hits++;
+                    let pts = aType === 'heavy' ? 25 : (aType === 'child' ? 20 : 15);
+                    addScore(pts);
+                    playSound('hit');
+                    
+                    alien.style.transform = 'scale(0)';
+                    alien.style.opacity = '0';
+                    setTimeout(() => alien.remove(), 200);
+                    updateHUD();
+                    
+                    spawnUFO();
+                    setTimeout(spawnAlien, 300);
+                } else {
+                    playSound('miss');
+                    // ถ้าปล่อยพลาด และเป็นเด็ก เด็กจะหนีทันที
+                    if (aType === 'child') {
+                        childTimerId = setPausableTimeout(popChild, 500);
+                    }
+                }
+            };
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+            
+            // Cleanup
+            const observer = new MutationObserver(() => {
+                if (!document.body.contains(alien)) {
+                    document.removeEventListener('mousemove', onMouseMove);
+                    document.removeEventListener('mouseup', onMouseUp);
+                    if(childTimerId) clearInterval(childTimerId);
+                    observer.disconnect();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+
+            gameArea.appendChild(alien);
+        }
+
+        let isHolding = false;
+        let balloonSize = 20;
+        let ringSize = 150;
+        let balloonEl, ringEl;
+        let pumpRate = 2;
+
+        function setupHoldMode() {
+            // ตั้งค่าความเร็วการสูบตามความยาก (น้อยไปมาก)
+            pumpRate = currentDifficulty === 'easy' ? 1.0 : (currentDifficulty === 'medium' ? 2.5 : 4.5);
+            spawnHoldTarget();
+        }
+
+        function spawnHoldTarget() {
+            clearGameArea();
+            
+            const conf = diffConfig[currentDifficulty];
+            // ยิ่งยาก เป้าอาจจะใหญ่หรือเล็กต่างกันไป
+            ringSize = Math.floor(Math.random() * (220 - 100 + 1)) + 100; 
+            ringSize *= conf.sizeMult;
+            balloonSize = 20; 
+
+            const pos = getRandomPosition(ringSize);
+            const centerX = pos.x + ringSize/2;
+            const centerY = pos.y + ringSize/2;
+
+            ringEl = document.createElement('div');
+            ringEl.className = 'ring-target';
+            ringEl.style.width = ringSize + 'px';
+            ringEl.style.height = ringSize + 'px';
+            ringEl.style.left = centerX + 'px';
+            ringEl.style.top = centerY + 'px';
+            
+            balloonEl = document.createElement('div');
+            balloonEl.innerHTML = '🎈';
+            balloonEl.className = 'balloon bg-red-500/80 backdrop-blur-sm';
+            balloonEl.style.width = balloonSize + 'px';
+            balloonEl.style.height = balloonSize + 'px';
+            balloonEl.style.left = centerX + 'px';
+            balloonEl.style.top = centerY + 'px';
+            balloonEl.style.fontSize = '15px';
+
+            // กดที่วงเส้นประเท่านั้นถึงจะขยาย (โจทย์: "ต้องกดคลิกข้างในบริเวณวงเส้นประเท่านั้น")
+            ringEl.addEventListener('mousedown', (e) => {
+                if(e.button !== 0 || isPaused) return;
+                e.stopPropagation(); // กันไม่ให้ไปทริกเกอร์ miss ของพื้นหลัง
+                if(!isHolding) {
+                    clicks++; // เริ่มนับคลิก
+                    isHolding = true;
+                    growBalloon();
+                    balloonEl.classList.replace('bg-red-500/80', 'bg-yellow-400/90');
+                }
+            });
+
+            const stopHold = () => {
+                if(isHolding) {
+                    isHolding = false;
+                    checkHoldResult();
+                }
+            };
+            
+            document.addEventListener('mouseup', stopHold);
+            
+            const observer = new MutationObserver(() => {
+                if (!document.body.contains(ringEl)) {
+                    document.removeEventListener('mouseup', stopHold);
+                    observer.disconnect();
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+
+            gameArea.appendChild(ringEl);
+            gameArea.appendChild(balloonEl);
+        }
+
+        function growBalloon() {
+            let id = requestAnimationFrame(growBalloon);
+            if (!isHolding || !document.body.contains(balloonEl)) {
+                cancelAnimationFrame(id);
+                return;
+            }
+            if (isPaused) return; // หยุดเป่าลมชั่วคราว
+            
+            balloonSize += pumpRate;
+            
+            // ขยายไม่ให้เกินขอบเส้นประ (โจทย์: "ไม่ขยายออกมานอกวงนั้น")
+            if (balloonSize >= ringSize) {
+                balloonSize = ringSize;
+                updateBalloonVisual();
+                
+                // ถ้าขยายสุดขอบแล้วยังไม่ยอมปล่อย ให้ระเบิด!
+                isHolding = false;
+                playSound('pop');
+                balloonEl.innerHTML = '💥';
+                balloonEl.classList.replace('bg-yellow-400/90', 'bg-transparent');
+                balloonEl.style.boxShadow = 'none';
+                
+                score = Math.max(0, score - 15);
+                updateHUD();
+                
+                setTimeout(spawnHoldTarget, 800);
+                return;
+            }
+            
+            updateBalloonVisual();
+            animationFrameIds.push(id);
+        }
+
+        function updateBalloonVisual() {
+            balloonEl.style.width = balloonSize + 'px';
+            balloonEl.style.height = balloonSize + 'px';
+            balloonEl.style.fontSize = Math.max(15, balloonSize * 0.4) + 'px';
+        }
+
+        function checkHoldResult() {
+            const diff = Math.abs(balloonSize - ringSize);
+            // ความยากมีผลกับ tolerance (ยิ่งยาก ยิ่งต้องกะให้เป๊ะ)
+            const tolerance = currentDifficulty === 'hard' ? 15 : (currentDifficulty === 'easy' ? 30 : 20);
+
+            balloonEl.classList.replace('bg-yellow-400/90', 'bg-red-500/80');
+            
+            if (diff <= tolerance) {
+                // สมบูรณ์แบบ
+                hits++;
+                addScore(25);
+                playSound('hit');
+                balloonEl.classList.replace('bg-red-500/80', 'bg-green-500/90');
+                ringEl.style.borderColor = '#3b82f6';
+                ringEl.style.backgroundColor = 'rgba(59, 130, 246, 0.2)';
+            } else {
+                playSound('miss');
+                balloonEl.classList.replace('bg-red-500/80', 'bg-slate-500/80');
+            }
+            
+            updateHUD();
+            setTimeout(() => {
+                if (currentMode === 'hold' && timeLeft > 0) spawnHoldTarget();
+            }, 600);
+        }
+
+        function saveScore(mode, diff, score, accuracy) {
+            if (score === 0 && accuracy === 0) return; // ไม่บันทึกถ้าไม่ได้เล่น
+            
+            let lb = JSON.parse(localStorage.getItem('mma_leaderboard')) || { aim: [], defuse: [], drag: [], hold: [] };
+            
+            lb[mode].push({
+                name: playerName,
+                diff: diff,
+                score: score,
+                acc: accuracy,
+                date: new Date().getTime()
+            });
+            
+            // เรียงคะแนนจากมากไปน้อย
+            lb[mode].sort((a, b) => b.score - a.score || b.acc - a.acc);
+            
+            // เก็บแค่ 10 อันดับแรกต่อโหมด
+            if (lb[mode].length > 10) lb[mode] = lb[mode].slice(0, 10);
+            
+            localStorage.setItem('mma_leaderboard', JSON.stringify(lb));
+        }
+
+        function showLeaderboard() {
+            document.getElementById('leaderboard-screen').classList.remove('hidden');
+            renderLeaderboardTab('aim'); // Default tab
+        }
+
+        function closeLeaderboard() {
+            document.getElementById('leaderboard-screen').classList.add('hidden');
+        }
+
+        function renderLeaderboardTab(mode) {
+            // Update tab styles
+            document.querySelectorAll('.lb-tab').forEach(el => {
+                el.classList.remove('bg-indigo-600', 'text-white');
+                el.classList.add('text-slate-400', 'hover:bg-slate-700');
+            });
+            const activeTab = document.getElementById(`tab-${mode}`);
+            activeTab.classList.remove('text-slate-400', 'hover:bg-slate-700');
+            activeTab.classList.add('bg-indigo-600', 'text-white');
+
+            const tbody = document.getElementById('leaderboard-body');
+            tbody.innerHTML = '';
+
+            let lb = JSON.parse(localStorage.getItem('mma_leaderboard'));
+            if (!lb || !lb[mode] || lb[mode].length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-slate-400 italic">ยังไม่มีสถิติในโหมดนี้ ลองเล่นเป็นคนแรกเลย!</td></tr>`;
+                return;
+            }
+
+            const diffColors = {
+                easy: '<span class="text-green-400 text-xs font-bold bg-green-900/40 px-2 py-1 rounded">Easy</span>',
+                medium: '<span class="text-yellow-400 text-xs font-bold bg-yellow-900/40 px-2 py-1 rounded">Normal</span>',
+                hard: '<span class="text-red-400 text-xs font-bold bg-red-900/40 px-2 py-1 rounded">Hard</span>'
+            };
+
+            lb[mode].forEach((record, index) => {
+                let rankTrophy = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1;
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-800/50 transition";
+                tr.innerHTML = `
+                    <td class="p-3 text-center font-black text-xl text-slate-300">${rankTrophy}</td>
+                    <td class="p-3 font-bold text-white">${record.name}</td>
+                    <td class="p-3 text-center">${diffColors[record.diff] || record.diff}</td>
+                    <td class="p-3 text-right font-black text-green-400">${record.score}</td>
+                    <td class="p-3 text-right font-bold text-blue-400">${record.acc}%</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
